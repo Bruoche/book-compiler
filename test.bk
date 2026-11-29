@@ -1,5 +1,5 @@
 salutation := "Hello "
-#C { 
+#C {
     char * concat = strcat(#{salutation}, "from C!");
     #{print}(concat);
 }C

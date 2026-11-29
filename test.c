@@ -26,7 +26,7 @@ int len_v_salutation = 6; // ./test.bk:1
 int main() {
   v_salutation = strdup("Hello "); // ./test.bk:1
   if (v_salutation == NULL) {    fprintf(stderr, "ERROR OOM: Out of memory, string \"Hello \" could not be duplicated into v_salutation.\n");     exit(1);  } // ./test.bk:1
-    // ./test.bk:4
+   // ./test.bk:4
     char * concat = strcat(v_salutation, "from C!"); // ./test.bk:4
     f_print(concat); // ./test.bk:4
   free(v_salutation);

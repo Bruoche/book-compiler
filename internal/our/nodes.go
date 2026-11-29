@@ -254,6 +254,8 @@ var root = parser.Ignoring(' ').Has(
 	parser.Bind(&Hashtag, '#'),
 )
 
+var lineEnd = []byte{'\n', ';'}
+
 func Init() {
 	Root.Has(
 		root...,
@@ -270,7 +272,7 @@ func instructions() {
 		parser.Bind(&comment, ' '),
 	)
 	comment.Has(
-		parser.Bind(&Root, '\n'),
+		parser.Bind(&Root, lineEnd...),
 		parser.Bind(&comment, chars.All...),
 	)
 	cReadyStart.Has(parser.Ignoring('\n', ' ').Has(
@@ -300,9 +302,10 @@ func instructions() {
 	cAbortReady.Has(
 		readyClose...,
 	)
-	cDone.Has(
-		root...,
-	)
+	cDone.Has(append(
+		root,
+		parser.Bind(&Root, lineEnd...),
+	)...)
 }
 func funcCall() {
 	ProcedureCall.Has(parser.Ignoring(' ').Has(
@@ -312,7 +315,7 @@ func funcCall() {
 		parser.Bind(&callFunc, chars.Letters...),
 	)
 	callFunc.Has(
-		parser.Bind(&endCall, '\n'),
+		parser.Bind(&endCall, lineEnd...),
 		parser.Bind(&readyCallArg, ' '),
 		parser.Bind(&callFunc, chars.Letters...),
 	)
@@ -321,13 +324,13 @@ func funcCall() {
 		parser.Bind(&addVarArg, chars.Uncapped...),
 	)
 	readyCallArg.Has(parser.Ignoring(' ').Has(
-		append([]parser.Linkable[ProcCall]{parser.Bind(&endCall, '\n')},
+		append([]parser.Linkable[ProcCall]{parser.Bind(&endCall, lineEnd...)},
 			newArg...)...,
 	)...)
 	argCall := parser.Prep(
 		parser.Bind(&writeArg, chars.Letters...),
 		parser.Bind(&wantCallArg, ','),
-		parser.Bind(&endCall, '\n'),
+		parser.Bind(&endCall, lineEnd...),
 	)
 	addVarArg.Has(
 		argCall...,
@@ -347,7 +350,7 @@ func funcCall() {
 	)
 	endStrArg.Has(
 		parser.Bind(&wantCallArg, ','),
-		parser.Bind(&endCall, '\n'),
+		parser.Bind(&endCall, lineEnd...),
 	)
 	wantCallArg.Has(parser.Ignoring(' ', '\n').Has(
 		newArg...,
@@ -403,14 +406,14 @@ func vars() {
 func vals() {
 	val(&DefinedVarIntStart, &DefinedVarInt,
 		parser.Bind(&DefinedVarInt, chars.Nums...),
-		parser.Bind(&DefinedVarDone, '\n'),
+		parser.Bind(&DefinedVarDone, lineEnd...),
 	)
 	val(&DefinedVarStrStart, &DefinedVarStr,
 		parser.Bind(&DefinedVarReady, '"'),
 		parser.Bind(&DefinedVarStr, chars.All...),
 	)
 	DefinedVarReady.Has(
-		parser.Bind(&DefinedVarDone, '\n'),
+		parser.Bind(&DefinedVarDone, lineEnd...),
 	)
 	DefinedVarDone.Has(
 		root...,
