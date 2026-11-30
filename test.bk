@@ -1,5 +1,13 @@
-salutation := "Hello "
-#C {
-    char * concat = strcat(#{salutation}, "from C!");
-    #{print}(concat);
-}C
+greet salutation String, name String {
+    - put salutation
+    - put " "
+    - put name
+    - print "!"
+}
+
+hello name String {
+    - greet "Hello", name
+}
+
+- hello "Alice"
+- hello "Bob"

@@ -46,8 +46,11 @@ func isDefined[T parser.Namable](o parser.Namable, defined []T) bool {
 }
 
 func get[T parser.Namable](o parser.Namable, defined []T) (T, bool) {
+	return getRaw(o.GetName(), defined)
+}
+func getRaw[T parser.Namable](name string, defined []T) (T, bool) {
 	for _, def := range defined {
-		if def.GetName() == o.GetName() {
+		if def.GetName() == name {
 			return def, true
 		}
 	}
@@ -294,6 +297,68 @@ func replaceTokens[T parser.Translatable](raw CCode, tokens []T) CCode {
 	return raw
 }
 
+type FunctionDeclaration struct {
+	name         string
+	returnType   string
+	args         []ArgDeclaration
+	instructions []parser.Compilable
+}
+
+var _ parser.CompilableState = &FunctionDeclaration{}
+
+func DeclareFunc(name string, args ...ArgDeclaration) *FunctionDeclaration {
+	return &FunctionDeclaration{
+		name:         name,
+		args:         args,
+		instructions: []parser.Compilable{},
+		returnType:   "",
+	}
+}
+
+func (f *FunctionDeclaration) Add(c parser.Compilable) {
+	f.instructions = append(f.instructions, c)
+}
+
+func (declaration *FunctionDeclaration) Declare(s *parser.Stack) (declared []string, assign []string, err error) {
+	args := []parser.Signature{}
+	for _, arg := range declaration.args {
+		T, ok := getRaw(arg.T, s.GetTypes())
+		if !ok {
+			return declared, assign, fmt.Errorf(
+				"Unknown type %s used for arg %s of func %s", arg.T, arg.name, declaration.name,
+			)
+		}
+		args = append(args, VarSignature{
+			Name: arg.name,
+			T:    T,
+		})
+	}
+	returnType := parser.Type(nil)
+	if declaration.returnType != "" {
+		ret, ok := getRaw(declaration.returnType, s.GetTypes())
+		if !ok {
+			return declared, assign, fmt.Errorf("Function %s returns unknown type %s", declaration.name, declaration.returnType)
+		}
+		returnType = ret
+	}
+	instructions := []parser.Blamable{}
+	for i, instruction := range declaration.instructions {
+		instructions = append(instructions, parser.Blame(declaration.name, i+1, instruction))
+	}
+	f := Function{
+		name:         declaration.name,
+		returnType:   returnType,
+		args:         args,
+		instructions: instructions,
+	}
+	return f.Declare(s)
+}
+
+type ArgDeclaration struct {
+	name string
+	T    string
+}
+
 type Function struct {
 	name         string
 	returnType   parser.Type
@@ -353,6 +418,7 @@ func (f Function) Declare(parent *parser.Stack) (declared []string, assign []str
 		declared = append(declared, indent+inst)
 	}
 	declared = append(declared, "}\n\n")
+	parent.AddFunc(f)
 	return
 }
 

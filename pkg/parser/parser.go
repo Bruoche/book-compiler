@@ -2,6 +2,7 @@ package parser
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -95,7 +96,7 @@ func (s Stack) AddFunc(f Func) error {
 			}
 		}
 	}
-	if !s.hasType(f.Return()) {
+	if f.Return() != nil && !s.hasType(f.Return()) {
 		return fmt.Errorf("Unknown type \"%s\" returned by the function %s", f.Return().GetName(), f.GetName())
 	}
 	for _, arg := range f.Args() {
@@ -109,7 +110,7 @@ func (s Stack) AddFunc(f Func) error {
 func (s Stack) hasType(T Type) bool {
 	for _, state := range s {
 		for _, defined := range state.GetTypes() {
-			if defined.GetName() == T.GetName() {
+			if T != nil && defined.GetName() == T.GetName() {
 				return true
 			}
 		}
@@ -235,6 +236,8 @@ type Node[I, O any] struct {
 	result  O
 }
 
+var _ Processor = &Node[any, any]{}
+
 func Make[I, O any](name string, process func(I, byte) (O, Compilable)) Node[I, O] {
 	var new O
 	return Node[I, O]{
@@ -244,8 +247,6 @@ func Make[I, O any](name string, process func(I, byte) (O, Compilable)) Node[I, 
 		result:  new,
 	}
 }
-
-var _ Processor = &Node[any, any]{}
 
 func (n Node[I, O]) GetName() string {
 	return n.name
@@ -274,18 +275,126 @@ func (n Node[I, O]) Get() any {
 	return n.result
 }
 
-func (n Node[I, O]) Next(char byte) (Processor, error) {
+func (n Node[I, O]) Next(char byte) (next Processor, err error) {
+	return nextIn(char, n.name, n.links)
+}
+
+func nextIn[I any](char byte, source string, candidates []Linkable[I]) (Processor, error) {
 	handled := []string{}
-	for _, linkable := range n.links {
+	for _, linkable := range candidates {
 		if linkable.CanHandle(char) {
 			return linkable, nil
 		}
-		handled = append(handled, describe(linkable))
+		handled = append(handled, describe[I](linkable))
 	}
 	return nil, fmt.Errorf("%s", strings.ReplaceAll(fmt.Sprintf(
 		"%s: Unhandled char '%s', expected: %s",
-		n.name, string(char), strings.Join(handled, " or "),
+		source, string(char), strings.Join(handled, " or "),
 	), "\n", "\\n"))
+}
+
+type Recursion struct {
+	Obj    any
+	target Processor
+}
+
+type CompilableState interface {
+	Compilable
+	Add(Compilable)
+}
+
+type StateNode[I, IR any, O CompilableState] struct {
+	name       string
+	init       func(I, byte) (IR, O)
+	root       []Linkable[IR]
+	ongoing    *Recursion
+	latest     Processor
+	result     CompilableState
+	readyDone  bool
+	linksAfter []Linkable[*Recursion]
+}
+
+var _ Processor = &StateNode[any, any, CompilableState]{}
+var _ Nodable[any] = &StateNode[any, any, CompilableState]{}
+
+func MakeRecursive[I, IR any, O CompilableState](
+	name string,
+	init func(I, byte) (IR, O),
+) StateNode[I, IR, O] {
+	return StateNode[I, IR, O]{
+		name:       name,
+		init:       init,
+		root:       []Linkable[IR]{},
+		linksAfter: []Linkable[*Recursion]{},
+	}
+}
+
+func (n StateNode[I, IR, O]) GetName() string {
+	return n.name
+}
+func (n *StateNode[I, IR, O]) Try(in any, char byte) (defined Compilable, err error) {
+	obj := in
+	var processor Processor
+	switch v := in.(type) {
+	case I: // First run
+		ir, o := n.init(v, char)
+		obj = ir
+		n.result = o
+		processor, err = nextIn(char, n.name, n.root)
+	case *Recursion: // After
+		obj = v.Obj
+		processor = v.target
+	default:
+		return nil, fmt.Errorf("%s: Unhandled object %T recieved.", n.name, in)
+	}
+	compilable, err := processor.Try(obj, char)
+	if err != nil {
+		return nil, err
+	}
+	if compilable != nil {
+		n.readyDone = true
+		n.result.Add(compilable)
+	} else {
+		n.readyDone = false
+	}
+	n.ongoing = &Recursion{
+		Obj:    processor.Get(),
+		target: nil,
+	}
+	n.latest = processor
+	return nil, nil
+}
+func (n StateNode[I, IR, O]) Process(in I, char byte) Compilable {
+	return nil // Just defined to specify the type of I
+}
+func (n StateNode[I, IR, O]) Get() any {
+	return n.ongoing
+}
+func (n *StateNode[I, IR, O]) Next(char byte) (Processor, error) {
+	if n.readyDone {
+		next, err := nextIn(char, n.name, n.linksAfter)
+		if err == nil {
+			n.ongoing.Obj = n.result
+			return next, nil
+		}
+	}
+	next, err := n.innerNext(char)
+	n.ongoing.target = next
+	return n, err
+}
+func (n StateNode[I, IR, O]) innerNext(char byte) (Processor, error) {
+	var err error
+	next, nerr := n.latest.Next(char)
+	if nerr != nil {
+		err = fmt.Errorf("Couldn't find a candidate in %s: %s", n.name, errors.Join(err, nerr))
+	}
+	return next, err
+}
+func (n *StateNode[I, IR, O]) HasInside(links ...Linkable[IR]) {
+	n.root = links
+}
+func (n *StateNode[I, IR, O]) HasAfter(links ...Linkable[*Recursion]) {
+	n.linksAfter = links
 }
 
 func describe[T any](l Linkable[T]) string {
@@ -320,22 +429,26 @@ func merge_formatted(streak []byte, allowed []string) []string {
 	return append(allowed, fmt.Sprintf("[%s-%s]", string(streak[0]), string(streak[len(streak)-1])))
 }
 
-type Linkable[I any] interface {
+type Nodable[I any] interface {
 	Processor
-	Process(I, byte) Compilable
-	CanHandle(byte) bool
 	GetName() string
+	Process(in I, char byte) Compilable
+}
+
+type Linkable[I any] interface {
+	Nodable[I]
+	CanHandle(byte) bool
 	Handled() []string
 }
 
-func Bind[I, O any](n *Node[I, O], chars ...byte) Linkable[I] {
+func Bind[I any](n Nodable[I], chars ...byte) Linkable[I] {
 	var handled Lookup
 	for _, char := range chars {
 		handled[char] = true
 	}
-	return &Link[I, O]{
-		Node:    n,
-		handled: handled,
+	return &Link[I]{
+		n,
+		handled,
 	}
 }
 
@@ -348,9 +461,9 @@ func Ignoring(chars ...byte) ignorer {
 func (ignored ignorer) Has[IO any](links ...Linkable[IO]) []Linkable[IO] {
 	node := Make(
 		"ignored",
-		Pass[IO](),
+		Pass[IO],
 	)
-	bind := append(links, Bind(&node, []byte(ignored)...))
+	bind := append(links, Bind[IO](&node, []byte(ignored)...))
 	node.Has(bind...)
 	return Prep(bind...)
 }
@@ -359,18 +472,18 @@ func Prep[I any](links ...Linkable[I]) []Linkable[I] {
 	return links
 }
 
-type Link[I, O any] struct {
-	*Node[I, O]
+type Link[I any] struct {
+	Nodable[I]
 	handled Lookup
 }
 
-var _ Linkable[any] = &Link[any, any]{}
+var _ Linkable[any] = &Link[any]{}
 
-func (l Link[I, O]) CanHandle(char byte) bool {
+func (l Link[I]) CanHandle(char byte) bool {
 	return l.handled[char]
 }
 
-func (l Link[I, O]) Handled() []string {
+func (l Link[I]) Handled() []string {
 	handled := []string{}
 	for i, canHandle := range l.handled {
 		if canHandle {
@@ -380,8 +493,6 @@ func (l Link[I, O]) Handled() []string {
 	return handled
 }
 
-func Pass[IO any]() func(IO, byte) (IO, Compilable) {
-	return func(io IO, char byte) (IO, Compilable) {
-		return io, nil
-	}
+func Pass[IO any](io IO, _ byte) (IO, Compilable) {
+	return io, nil
 }
