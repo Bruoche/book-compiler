@@ -164,6 +164,7 @@ var defProcArgless = parser.Make(
 	},
 )
 
+// TODO returns
 var addReturn = parser.Make(
 	"def_func_type",
 	func(s *FunctionDeclaration, char byte) (*FunctionDeclaration, parser.Compilable) {
@@ -224,17 +225,6 @@ var defArgReadyType = parser.Make(
 	"def_func_arg",
 	parser.Pass[*FunctionDeclaration],
 )
-var defFuncReadyType = parser.Make(
-	"def_func_type",
-	parser.Pass[*FunctionDeclaration],
-)
-var defFuncType = parser.Make(
-	"def_func_type",
-	func(fd *FunctionDeclaration, char byte) (*FunctionDeclaration, parser.Compilable) {
-		fd.returnType += string(char)
-		return fd, nil
-	},
-)
 var defArgType = parser.Make(
 	"def_func_arg_type",
 	func(s *FunctionDeclaration, char byte) (*FunctionDeclaration, parser.Compilable) {
@@ -252,7 +242,7 @@ var defFuncReady = parser.Make(
 	"def_func",
 	parser.Pass[*FunctionDeclaration],
 )
-var defFunction = parser.MakeRecursive[*FunctionDeclaration, Empty, *FunctionDeclaration](
+var defFunction = parser.MakeRecursive(
 	"def_func_instruction",
 	func(fd *FunctionDeclaration, char byte) (Empty, *FunctionDeclaration) {
 		return Empty{}, fd
