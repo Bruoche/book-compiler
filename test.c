@@ -20,19 +20,12 @@ void f_put (char * v__str) {
   printf("%s", v__str);
 }
 
-void f_greet (char * v_salutation, char * v_name) { // ./test.bk:5
-  f_put(v_salutation); // greet:1 // ./test.bk:5
-  f_put(" "); // greet:2 // ./test.bk:5
-  f_put(v_name); // greet:3 // ./test.bk:5
-  f_print("!"); // greet:4 // ./test.bk:5
-} // ./test.bk:5
- // ./test.bk:5
-void f_hello (char * v_name) { // ./test.bk:9
-  f_greet("Hello", v_name); // hello:1 // ./test.bk:9
-} // ./test.bk:9
- // ./test.bk:9
+void f_recurse () { // ./test.bk:3
+  f_print("I'm recursinnnnng"); // recurse:1 // ./test.bk:3
+  f_recurse(); // recurse:2 // ./test.bk:3
+} // ./test.bk:3
+ // ./test.bk:3
 
 int main() {
-  f_hello("Alice"); // ./test.bk:12
-  f_hello("Bob"); // ./test.bk:13
+  f_recurse(); // ./test.bk:5
 }

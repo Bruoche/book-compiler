@@ -1,13 +1,6 @@
-greet salutation String, name String {
-    - put salutation
-    - put " "
-    - put name
-    - print "!"
+recurse {
+    - print "I'm recursinnnnng"
+    - recurse
 }
 
-hello name String {
-    - greet "Hello", name
-}
-
-- hello "Alice"
-- hello "Bob"
+- recurse

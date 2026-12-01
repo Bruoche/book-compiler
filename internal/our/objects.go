@@ -390,6 +390,7 @@ func (f Function) Args() []parser.Signature {
 
 func (f Function) Declare(parent *parser.Stack) (declared []string, assign []string, err error) {
 	funcState := state{}
+	funcState.funcs = append(funcState.funcs, f)
 	for _, arg := range f.args {
 		funcState.vars = append(funcState.vars, Var{
 			VarSignature{
