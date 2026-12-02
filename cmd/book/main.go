@@ -154,7 +154,7 @@ func Read(filename string) (parser.IR, error) {
 	}
 	defer f.Close()
 	r := bufio.NewReader(f)
-	c, err := process(path, r)
+	c, err := process(path, r, &our.Root)
 	if err != nil {
 		return c, err
 	}
@@ -179,11 +179,11 @@ func Write(c parser.IR, filename string) (string, error) {
 	return path, err
 }
 
-func process(path string, r *bufio.Reader) (parser.IR, error) {
+func process(path string, r *bufio.Reader, root parser.Processor) (parser.IR, error) {
 	var ignored = parser.Lookup{}
 	ignored['\r'] = true
 	var c parser.IR = our.IR()
-	var node parser.Processor = &our.Root
+	var node parser.Processor = root
 	var object any = our.Empty{}
 	tracker := PositionalTracker{
 		path: path,
@@ -215,7 +215,7 @@ func process(path string, r *bufio.Reader) (parser.IR, error) {
 				if done {
 					return c, nil
 				}
-				return c, err
+				return c, fmt.Errorf("%s: Unepected end of file while %v", err)
 			}
 			return c, tracker.Throw(err)
 		}
@@ -224,6 +224,12 @@ func process(path string, r *bufio.Reader) (parser.IR, error) {
 			node, err = node.Next(char)
 			if err != nil {
 				return c, tracker.Throw(err)
+			}
+			if node == nil {
+				node, err = root.Next(char)
+				if err != nil {
+					return c, err
+				}
 			}
 		}
 	}

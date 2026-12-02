@@ -386,17 +386,14 @@ var instructions = parser.Prep(
 	parser.Bind(&startInstruction, chars.Uncapped...),
 	parser.Bind(&Hashtag, '#'),
 )
-var root = parser.Ignoring(' ').Has(append(
-	instructions,
-	parser.Bind(&Root, lineEnd...),
-)...)
 
 var lineEnd = []byte{'\n', ';'}
 
 func Init() {
-	Root.Has(
-		root...,
-	)
+	Root.Has(parser.Ignoring(' ').Has(append(
+		instructions,
+		parser.Bind(&Root, lineEnd...),
+	)...)...)
 	initInstructions()
 }
 func initInstructions() {
@@ -410,7 +407,7 @@ func initInstructions() {
 		parser.Bind(&comment, ' '),
 	)
 	comment.Has(
-		parser.Bind(&Root, lineEnd...),
+		parser.Bind[Empty](nil, '\n'),
 		parser.Bind(&comment, chars.All...),
 	)
 	C()
@@ -464,7 +461,7 @@ func funcCall() {
 		newArg...,
 	)...)
 	endCall.Has(
-		root...,
+		parser.Bind[Empty](nil, chars.All...),
 	)
 }
 func subjects() {
@@ -538,7 +535,7 @@ func vals() {
 		parser.Bind(&DefinedVarDone, lineEnd...),
 	)
 	DefinedVarDone.Has(
-		root...,
+		parser.Bind[Empty](nil, chars.All...),
 	)
 }
 func funcs() {
@@ -596,7 +593,7 @@ func funcs() {
 		parser.Bind(&doneFunction, '}'),
 	)
 	doneFunction.Has(
-		root...,
+		parser.Bind[Empty](nil, chars.All...),
 	)
 }
 func val(start *parser.Node[AssignationReciever, AssignationReciever], assign *parser.Node[AssignationReciever, AssignationReciever], links ...parser.Linkable[AssignationReciever]) {
@@ -635,8 +632,7 @@ func C() {
 	cAbortReady.Has(
 		readyClose...,
 	)
-	cDone.Has(append(
-		root,
-		parser.Bind(&Root, lineEnd...),
-	)...)
+	cDone.Has(
+		parser.Bind[Empty](nil, chars.All...),
+	)
 }

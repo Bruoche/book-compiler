@@ -1,1 +1,14 @@
-- print "Hello word!"
+me := "Alice"
+
+hardcodedGreeter name String {
+    greeting := "Hello"
+    #C {
+        printf("%s %s!\n", #{greeting}, #{name});
+    }C
+    - print "Greeted"
+}
+
+- hardcodedGreeter me
+
+me = "Bob"
+- hardcodedGreeter me

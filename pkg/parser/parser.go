@@ -267,6 +267,9 @@ func (n Node[I, O]) GetName() string {
 	return n.name
 }
 func (n *Node[I, O]) Has(nodes ...Linkable[O]) {
+	if len(nodes) <= 0 {
+		fmt.Printf("Warning: Node %s has no links defined.\n", n.name)
+	}
 	n.links = nodes
 }
 func (n *Node[I, O]) Process(in I, char byte) Compilable {
@@ -303,6 +306,9 @@ func nextIn[I any](char byte, source string, candidates []Linkable[I]) (Processo
 	handled := []string{}
 	for _, linkable := range candidates {
 		if linkable.CanHandle(char) {
+			if linkable.isEnd() {
+				return nil, nil
+			}
 			return linkable, nil
 		}
 		handled = append(handled, describe(linkable))
@@ -361,9 +367,24 @@ func (n *StateNode[I, IR, O]) Try(in any, char byte) (defined Compilable, err er
 		obj = ir
 		n.result = o
 		processor, err = nextIn(char, n.name, n.root)
+		if err != nil {
+			return nil, err
+		}
 	case *Recursion: // After
 		obj = v.Obj
 		processor = v.target
+		if processor == nil {
+			latest := v.Obj
+			ir, ok := latest.(IR)
+			if !ok {
+				return nil, fmt.Errorf("%s: Unhandled object %T recieved, expected %T", n.name, latest, ir)
+			}
+			obj = ir
+			processor, err = nextIn(char, n.name, n.root)
+			if err != nil {
+				return nil, err
+			}
+		}
 	default:
 		return nil, fmt.Errorf("%s: Unhandled object %T recieved.", n.name, in)
 	}
@@ -391,15 +412,15 @@ func (n StateNode[I, IR, O]) Get() any {
 	return n.ongoing
 }
 func (n *StateNode[I, IR, O]) Next(char byte) (Processor, error) {
-	if n.readyDone {
+	next, err := n.innerNext(char)
+	n.ongoing.target = next
+	if next == nil {
 		next, err := nextIn(char, n.name, n.linksAfter)
 		if err == nil {
 			n.ongoing.Obj = n.result
 			return next, nil
 		}
 	}
-	next, err := n.innerNext(char)
-	n.ongoing.target = next
 	return n, err
 }
 func (n StateNode[I, IR, O]) innerNext(char byte) (Processor, error) {
@@ -482,6 +503,7 @@ type Linkable[I any] interface {
 	Nodable[I]
 	CanHandle(byte) bool
 	Handled() []string
+	isEnd() bool
 }
 
 func Bind[I any](n Nodable[I], chars ...byte) Linkable[I] {
@@ -525,7 +547,6 @@ var _ Linkable[any] = &Link[any]{}
 func (l Link[I]) CanHandle(char byte) bool {
 	return l.handled[char]
 }
-
 func (l Link[I]) Handled() []string {
 	handled := []string{}
 	for i, canHandle := range l.handled {
@@ -534,6 +555,9 @@ func (l Link[I]) Handled() []string {
 		}
 	}
 	return handled
+}
+func (l Link[I]) isEnd() bool {
+	return l.Nodable == nil
 }
 
 func Pass[IO any](io IO, _ byte) (IO, Compilable) {
