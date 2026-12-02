@@ -11,12 +11,12 @@ var Root = parser.Make(
 )
 
 var ProcedureCall = parser.Make(
-	"call_func",
+	"prep_call_func",
 	parser.Pass[Empty],
 )
 
 var startCallFunc = parser.Make(
-	"call_func",
+	"start_call_func",
 	func(_ Empty, char byte) (ProcCall, parser.Compilable) {
 		return ProcCall{
 			args:    []Arg{},
@@ -35,17 +35,17 @@ var callFunc = parser.Make(
 )
 
 var readyCallArg = parser.Make(
-	"call_func_arg",
+	"call_func_prep_arg",
 	parser.Pass[ProcCall],
 )
 
 var wantCallArg = parser.Make(
-	"call_func_new_arg",
+	"call_func_new_arg_expected",
 	parser.Pass[ProcCall],
 )
 
 var addStrArg = parser.Make(
-	"call_func_arg_str",
+	"call_func_arg_raw_str",
 	func(f ProcCall, char byte) (ProcCall, parser.Compilable) {
 		f.args = append(f.args, &rawVal{
 			def: "",
@@ -56,7 +56,7 @@ var addStrArg = parser.Make(
 )
 
 var addVarArg = parser.Make(
-	"call_func_arg",
+	"call_func_new_arg",
 	func(f ProcCall, char byte) (ProcCall, parser.Compilable) {
 		f.args = append(f.args, &varVal{
 			string(char),
@@ -82,7 +82,7 @@ var writeStrArg = parser.Make(
 )
 
 var endStrArg = parser.Make(
-	"call_func_arg",
+	"call_func_arg_done",
 	parser.Pass[ProcCall],
 )
 
@@ -106,18 +106,18 @@ var startInstruction = parser.Make(
 	},
 )
 var subject = parser.Make(
-	"start_instruction",
+	"instruction_subject",
 	func(s Subject, char byte) (Subject, parser.Compilable) {
 		s.name = s.name + string(char)
 		return s, nil
 	},
 )
 var subjectDone = parser.Make(
-	"action",
+	"action_expected",
 	parser.Pass[Subject],
 )
 var startDef = parser.Make(
-	"define_var",
+	"prep_define_var",
 	parser.Pass[Subject],
 )
 var startDefinedVar = parser.Make(
@@ -138,7 +138,7 @@ var assignVal = parser.Make(
 )
 
 var Hashtag = parser.Make(
-	"any",
+	"hashtag",
 	parser.Pass[Empty],
 )
 var comment = parser.Make(
@@ -147,18 +147,18 @@ var comment = parser.Make(
 )
 
 var cReadyStart = parser.Make(
-	"c_declaration",
+	"c_declaration_prep",
 	parser.Pass[Empty],
 )
 var cStart = parser.Make(
-	"c_declaration",
+	"c_declaration_start",
 	func(Empty, byte) (CCode, parser.Compilable) {
 		return CCode(""), nil
 	},
 )
 
 var defProcArgless = parser.Make(
-	"def_func",
+	"def_func_noarg",
 	func(s Subject, char byte) (*FunctionDeclaration, parser.Compilable) {
 		return DeclareFunc(s.name), nil
 	},
@@ -166,7 +166,7 @@ var defProcArgless = parser.Make(
 
 // TODO returns
 var addReturn = parser.Make(
-	"def_func_type",
+	"def_func_def_return",
 	func(s *FunctionDeclaration, char byte) (*FunctionDeclaration, parser.Compilable) {
 		s.returnType += string(char)
 		return s, nil
@@ -174,7 +174,7 @@ var addReturn = parser.Make(
 )
 
 var defProcSecondArg = parser.Make(
-	"def_func_arg",
+	"def_func_second_arg",
 	func(s DualSubject, char byte) (*FunctionDeclaration, parser.Compilable) {
 		return DeclareFunc(s.first,
 			ArgDeclaration{
@@ -190,7 +190,7 @@ var defProcSecondArg = parser.Make(
 )
 
 var defProcSingleArg = parser.Make(
-	"def_func_arg",
+	"def_func_single_arg",
 	func(s DualSubject, char byte) (*FunctionDeclaration, parser.Compilable) {
 		return DeclareFunc(s.first,
 			ArgDeclaration{
@@ -202,7 +202,7 @@ var defProcSingleArg = parser.Make(
 )
 
 var defAddArg = parser.Make(
-	"def_func_arg",
+	"def_func_add_arg",
 	func(s *FunctionDeclaration, char byte) (*FunctionDeclaration, parser.Compilable) {
 		s.args = append(s.args, ArgDeclaration{
 			name: "",
@@ -222,7 +222,7 @@ var defArg = parser.Make(
 )
 
 var defArgReadyType = parser.Make(
-	"def_func_arg",
+	"def_func_arg_expect_type",
 	parser.Pass[*FunctionDeclaration],
 )
 var defArgType = parser.Make(
@@ -234,12 +234,12 @@ var defArgType = parser.Make(
 	},
 )
 var definedArgType = parser.Make(
-	"def_func_arg_type",
+	"def_func_arg_type_done",
 	parser.Pass[*FunctionDeclaration],
 )
 
 var defFuncReady = parser.Make(
-	"def_func",
+	"def_func_prep",
 	parser.Pass[*FunctionDeclaration],
 )
 var defFunction = parser.MakeRecursive(
@@ -250,7 +250,7 @@ var defFunction = parser.MakeRecursive(
 )
 
 var doneFunction = parser.Make(
-	"defined_func",
+	"def_func_done",
 	func(r *parser.Recursion, char byte) (Empty, parser.Compilable) {
 		fd, _ := r.Obj.(parser.Compilable)
 		return Empty{}, fd
@@ -263,7 +263,7 @@ type DualSubject struct {
 }
 
 var secondCall = parser.Make(
-	"method_call_or_def_func",
+	"method_call_or_def_func_start",
 	func(s Subject, char byte) (DualSubject, parser.Compilable) {
 		return DualSubject{
 			first:  s.name,
@@ -279,7 +279,7 @@ var writeSecond = parser.Make(
 	},
 )
 var defFirstArgType = parser.Make(
-	"method_call_or_def_func",
+	"def_func_first_arg_type",
 	func(s DualSubject, char byte) (*FunctionDeclaration, parser.Compilable) {
 		return DeclareFunc(s.first,
 			ArgDeclaration{
@@ -301,12 +301,12 @@ var cInst = parser.Make(
 )
 
 var cReadyClose = parser.Make(
-	"c_declaration",
+	"c_declaration_maybe_done",
 	parser.Pass[CCode],
 )
 
 var cAbortClose = parser.Make(
-	"c_declaration",
+	"c_declaration_resume",
 	func(c CCode, char byte) (CCode, parser.Compilable) {
 		c += CCode("}" + string(char))
 		return c, nil
@@ -314,7 +314,7 @@ var cAbortClose = parser.Make(
 )
 
 var cAbortReady = parser.Make(
-	"c_declaration",
+	"c_declaration_may_resume",
 	func(c CCode, char byte) (CCode, parser.Compilable) {
 		c += CCode('}')
 		return c, nil
@@ -345,7 +345,7 @@ var DefValAppend = func(a AssignationReciever, char byte) (AssignationReciever, 
 }
 
 var DefinedVarIntStart = parser.Make(
-	"define_int_val",
+	"define_int_val_start",
 	DefValStart(func(char byte) (ValDeclaration, parser.Type) {
 		return &rawVal{
 			def: string(char),
@@ -358,7 +358,7 @@ var DefinedVarInt = parser.Make(
 	DefValAppend,
 )
 var DefinedVarStrStart = parser.Make(
-	"define_str_val",
+	"define_str_val_start",
 	DefValStart(func(char byte) (ValDeclaration, parser.Type) {
 		return &rawVal{
 			def: "",
@@ -371,11 +371,11 @@ var DefinedVarStr = parser.Make(
 	DefValAppend,
 )
 var DefinedVarReady = parser.Make(
-	"defined_str_val",
+	"defined_str_val_done",
 	parser.Pass[AssignationReciever],
 )
 var DefinedVarDone = parser.Make(
-	"end",
+	"def_val_done",
 	func(a AssignationReciever, char byte) (Empty, parser.Compilable) {
 		return Empty{}, a
 	},

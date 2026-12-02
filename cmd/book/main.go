@@ -2,23 +2,113 @@ package main
 
 import (
 	"bufio"
+	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/Bruoche/book-compiler/internal/our"
 	"github.com/Bruoche/book-compiler/pkg/parser"
 )
 
 func main() {
+	flag.Parse()
+	args := flag.Args()
+	action, err := GetAction(args)
+	handle(err)
+	handle(action(args[1:]...))
+}
+
+type Action func(args ...string) error
+
+var commands = map[string]Action{
+	"build": Compile,
+	"run":   Run,
+	"fsa":   Show,
+}
+
+func Show(args ...string) error {
+	if len(args) <= 0 {
+		return fmt.Errorf("Please specify a file to output the automata description to. No args given for output path.")
+	}
+	f, err := os.Create(args[0])
+	if err != nil {
+		return err
+	}
+	defer func() {
+		err = f.Close()
+	}()
+	w := bufio.NewWriter(f)
+	w.WriteString("digraph Book {\n")
+	our.Init()
+	queue := []parser.Processor{&our.Root}
+	handled := []string{"ignored"}
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+		for _, node := range current.Links() {
+			out := fmt.Sprintf("    \"%s\" -> \"%s\" [label=%s]\n",
+				current.GetName(),
+				node.Target().GetName(),
+				strconv.Quote(parser.Format(node.Chars())),
+			)
+			if !strings.Contains(out, "ignored") {
+				w.WriteString(out)
+			}
+			if !slices.Contains(handled, node.Target().GetName()) {
+				queue = append(queue, node.Target())
+				handled = append(handled, node.Target().GetName())
+			}
+		}
+	}
+	w.WriteString("}")
+	w.Flush()
+	return nil
+}
+
+func GetAction(args []string) (Action, error) {
+	keys := []string{}
+	for command := range commands {
+		keys = append(keys, string(command))
+	}
+	expectedActionsLabel := strings.Join(keys, "\", \"")
+	if len(args) <= 0 {
+		return nil, fmt.Errorf("No action given, please use arguments \"%s\"", expectedActionsLabel)
+	}
+	action, ok := commands[args[0]]
+	if !ok {
+		return nil, fmt.Errorf("The action \"%s\" isn't recognised. Expected \"%s\"", args[0], expectedActionsLabel)
+	}
+	return action, nil
+}
+
+func Compile(args ...string) error {
+	if len(args) <= 0 {
+		return fmt.Errorf("No path given, please specify a path to the sources compile.")
+	}
+	_, err := getSources(args[0])
+	return err
+}
+
+func getSources(name string) (string, error) {
 	fmt.Println("Compiling...")
 	our.Init()
-	name := "test"
-	sources, err := compile(name)
-	handle(err)
-	err = run(sources, name)
-	handle(err)
+	return compile(name)
+}
+
+func Run(args ...string) error {
+	if len(args) <= 0 {
+		return fmt.Errorf("No path given, please specify a path to the sources compile.")
+	}
+	sources, err := getSources(args[0])
+	if err != nil {
+		return err
+	}
+	return run(sources, args[0])
 }
 
 func handle(err error) {

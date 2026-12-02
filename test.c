@@ -20,12 +20,7 @@ void f_put (char * v__str) {
   printf("%s", v__str);
 }
 
-void f_recurse () { // ./test.bk:3
-  f_print("I'm recursinnnnng"); // recurse:1 // ./test.bk:3
-  f_recurse(); // recurse:2 // ./test.bk:3
-} // ./test.bk:3
- // ./test.bk:3
 
 int main() {
-  f_recurse(); // ./test.bk:5
+  f_print("Hello word!"); // ./test.bk:0
 }

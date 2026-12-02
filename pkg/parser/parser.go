@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/Bruoche/book-compiler/pkg/chars"
 )
 
 type IR interface {
@@ -223,10 +225,24 @@ type Namable interface {
 
 type Lookup [256]bool
 
+type AutomataLink struct {
+	target Processor
+	chars  []string
+}
+
+func (a AutomataLink) Target() Processor {
+	return a.target
+}
+func (a AutomataLink) Chars() []string {
+	return a.chars
+}
+
 type Processor interface {
+	Namable
 	Try(any, byte) (defined Compilable, err error)
 	Get() any
 	Next(byte) (Processor, error)
+	Links() []AutomataLink
 }
 
 type Node[I, O any] struct {
@@ -247,21 +263,17 @@ func Make[I, O any](name string, process func(I, byte) (O, Compilable)) Node[I, 
 		result:  new,
 	}
 }
-
 func (n Node[I, O]) GetName() string {
 	return n.name
 }
-
 func (n *Node[I, O]) Has(nodes ...Linkable[O]) {
 	n.links = nodes
 }
-
 func (n *Node[I, O]) Process(in I, char byte) Compilable {
 	result, returned := n.process(in, char)
 	n.result = result
 	return returned
 }
-
 func (n *Node[I, O]) Try(in any, char byte) (Compilable, error) {
 	valid, ok := in.(I)
 	if !ok {
@@ -270,13 +282,21 @@ func (n *Node[I, O]) Try(in any, char byte) (Compilable, error) {
 	defined := n.Process(valid, char)
 	return defined, nil
 }
-
 func (n Node[I, O]) Get() any {
 	return n.result
 }
-
 func (n Node[I, O]) Next(char byte) (next Processor, err error) {
 	return nextIn(char, n.name, n.links)
+}
+func (n Node[I, O]) Links() []AutomataLink {
+	processors := []AutomataLink{}
+	for _, link := range n.links {
+		processors = append(processors, AutomataLink{
+			target: link,
+			chars:  link.Handled(),
+		})
+	}
+	return processors
 }
 
 func nextIn[I any](char byte, source string, candidates []Linkable[I]) (Processor, error) {
@@ -285,7 +305,7 @@ func nextIn[I any](char byte, source string, candidates []Linkable[I]) (Processo
 		if linkable.CanHandle(char) {
 			return linkable, nil
 		}
-		handled = append(handled, describe[I](linkable))
+		handled = append(handled, describe(linkable))
 	}
 	return nil, fmt.Errorf("%s", strings.ReplaceAll(fmt.Sprintf(
 		"%s: Unhandled char '%s', expected: %s",
@@ -396,15 +416,38 @@ func (n *StateNode[I, IR, O]) HasInside(links ...Linkable[IR]) {
 func (n *StateNode[I, IR, O]) HasAfter(links ...Linkable[*Recursion]) {
 	n.linksAfter = links
 }
+func (n *StateNode[I, IR, O]) Links() []AutomataLink {
+	processors := []AutomataLink{}
+	for _, link := range n.root {
+		processors = append(processors, AutomataLink{
+			target: link,
+			chars:  link.Handled(),
+		})
+	}
+	for _, link := range n.linksAfter {
+		processors = append(processors, AutomataLink{
+			target: link,
+			chars:  link.Handled(),
+		})
+	}
+	return processors
+}
 
 func describe[T any](l Linkable[T]) string {
+	return fmt.Sprintf("%s (%s)", l.GetName(), Format(l.Handled()))
+}
+
+func Format(linkChars []string) string {
+	if len(linkChars) == len(chars.All) {
+		return "(any)"
+	}
 	allowed := make([]string, 0)
 	streak := make([]byte, 0)
-	for _, handled := range l.Handled() {
+	for _, handled := range linkChars {
 		streak, allowed = streak_or_merge(streak, allowed, handled[0])
 	}
 	allowed = merge_formatted(streak, allowed)
-	return fmt.Sprintf("%s (%s)", l.GetName(), strings.Join(allowed, "|"))
+	return strings.Join(allowed, "|")
 }
 
 func streak_or_merge(streak []byte, allowed []string, char byte) ([]byte, []string) {
@@ -463,7 +506,7 @@ func (ignored ignorer) Has[IO any](links ...Linkable[IO]) []Linkable[IO] {
 		"ignored",
 		Pass[IO],
 	)
-	bind := append(links, Bind[IO](&node, []byte(ignored)...))
+	bind := append(links, Bind(&node, []byte(ignored)...))
 	node.Has(bind...)
 	return Prep(bind...)
 }
