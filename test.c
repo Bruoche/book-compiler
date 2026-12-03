@@ -20,25 +20,25 @@ void f_put (char * v__str) {
   printf("%s", v__str);
 }
 
-char *v_me; // ./test.bk:1
-int len_v_me = 5; // ./test.bk:1
-void f_hardcodedGreeter (char * v_name) { // ./test.bk:8
-  char *v_greeting; // hardcodedGreeter:1 // ./test.bk:8
-  int len_v_greeting = 5; // hardcodedGreeter:1 // ./test.bk:8
-  v_greeting = strdup("Hello"); // hardcodedGreeter:1 // ./test.bk:8
-  if (v_greeting == NULL) {    fprintf(stderr, "ERROR OOM: Out of memory, string \"Hello\" could not be duplicated into v_greeting.\n");     exit(1);  } // hardcodedGreeter:1 // ./test.bk:8
-   // hardcodedGreeter:2 // ./test.bk:8
-        printf("%s %s!\n", v_greeting, v_name); // hardcodedGreeter:2 // ./test.bk:8
-      f_print("Greeted"); // hardcodedGreeter:3 // ./test.bk:8
+char *v_little_old_me; // ./test.bk:1
+int len_v_little_old_me = 5; // ./test.bk:1
+void f_greet_hardcoded (char * v_name) { // ./test.bk:8
+  char *v_greeting; // greet-hardcoded:1 // ./test.bk:8
+  int len_v_greeting = 5; // greet-hardcoded:1 // ./test.bk:8
+  v_greeting = strdup("Hello"); // greet-hardcoded:1 // ./test.bk:8
+  if (v_greeting == NULL) {    fprintf(stderr, "ERROR OOM: Out of memory, string \"Hello\" could not be duplicated into v_greeting.\n");     exit(1);  } // greet-hardcoded:1 // ./test.bk:8
+   // greet-hardcoded:2 // ./test.bk:8
+        printf("%s %s!\n", v_greeting, v_name); // greet-hardcoded:2 // ./test.bk:8
+      f_print("Greeted"); // greet-hardcoded:3 // ./test.bk:8
   free(v_greeting); // ./test.bk:8
 } // ./test.bk:8
  // ./test.bk:8
 
 int main() {
-  v_me = strdup("Alice"); // ./test.bk:1
-  if (v_me == NULL) {    fprintf(stderr, "ERROR OOM: Out of memory, string \"Alice\" could not be duplicated into v_me.\n");     exit(1);  } // ./test.bk:1
-  f_hardcodedGreeter(v_me); // ./test.bk:11
-  f__realloc(&v_me, &len_v_me, "Bob", 3); // ./test.bk:13
-  f_hardcodedGreeter(v_me); // ./test.bk:13
-  free(v_me);
+  v_little_old_me = strdup("Alice"); // ./test.bk:1
+  if (v_little_old_me == NULL) {    fprintf(stderr, "ERROR OOM: Out of memory, string \"Alice\" could not be duplicated into v_little_old_me.\n");     exit(1);  } // ./test.bk:1
+  f_greet_hardcoded(v_little_old_me); // ./test.bk:11
+  f__realloc(&v_little_old_me, &len_v_little_old_me, "Bob", 3); // ./test.bk:13
+  f_greet_hardcoded(v_little_old_me); // ./test.bk:14
+  free(v_little_old_me);
 }

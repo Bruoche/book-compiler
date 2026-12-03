@@ -1,6 +1,7 @@
-me := "Alice"
+little-old-me := "Alice"
 
-hardcodedGreeter name String {
+c-greet name String :
+{
     greeting := "Hello"
     #C {
         printf("%s %s!\n", #{greeting}, #{name});
@@ -8,7 +9,7 @@ hardcodedGreeter name String {
     - print "Greeted"
 }
 
-- hardcodedGreeter me
+- c-greet little-old-me
 
-me = "Bob"
-- hardcodedGreeter me
+little-old-me = "Bob"
+- c-greet little-old-me

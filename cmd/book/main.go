@@ -215,7 +215,7 @@ func process(path string, r *bufio.Reader, root parser.Processor) (parser.IR, er
 				if done {
 					return c, nil
 				}
-				return c, fmt.Errorf("%s: Unepected end of file while %v", err)
+				return c, fmt.Errorf("%s: Unepected end of file, last statement %v is uncompilable.", err, object)
 			}
 			return c, tracker.Throw(err)
 		}

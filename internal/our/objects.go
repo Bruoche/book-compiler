@@ -50,7 +50,7 @@ func get[T parser.Namable](o parser.Namable, defined []T) (T, bool) {
 }
 func getRaw[T parser.Namable](name string, defined []T) (T, bool) {
 	for _, def := range defined {
-		if def.GetName() == name {
+		if def.GetName() == strings.ReplaceAll(name, "-", "_") {
 			return def, true
 		}
 	}
@@ -379,7 +379,7 @@ func Func(name string, ret parser.Type, args []parser.Signature, instructions []
 }
 
 func (f Function) GetName() string {
-	return f.name
+	return strings.ReplaceAll(f.name, "-", "_")
 }
 func (f Function) Return() parser.Type {
 	return f.returnType
@@ -424,7 +424,7 @@ func (f Function) Declare(parent *parser.Stack) (declared []string, assign []str
 }
 
 func (f Function) Signature() string {
-	return "f_" + f.name
+	return "f_" + f.GetName()
 }
 
 var Realloc = Func(
@@ -545,10 +545,10 @@ type VarSignature struct {
 var _ parser.Signature = VarSignature{}
 
 func (v VarSignature) GetName() string {
-	return v.Name
+	return strings.ReplaceAll(v.Name, "-", "_")
 }
 func (v VarSignature) Signature() string {
-	return "v_" + v.Name
+	return "v_" + v.GetName()
 }
 func (v VarSignature) Type() parser.Type {
 	return v.T

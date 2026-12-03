@@ -388,6 +388,7 @@ var instructions = parser.Prep(
 )
 
 var lineEnd = []byte{'\n', ';'}
+var middleWord = append(chars.Letters, '-', '_')
 
 func Init() {
 	Root.Has(parser.Ignoring(' ').Has(append(
@@ -417,12 +418,12 @@ func funcCall() {
 		parser.Bind(&startCallFunc, chars.Uncapped...),
 	)...)
 	startCallFunc.Has(
-		parser.Bind(&callFunc, chars.Letters...),
+		parser.Bind(&callFunc, middleWord...),
 	)
 	callFunc.Has(
 		parser.Bind(&endCall, lineEnd...),
 		parser.Bind(&readyCallArg, ' '),
-		parser.Bind(&callFunc, chars.Letters...),
+		parser.Bind(&callFunc, middleWord...),
 	)
 	newArg := parser.Prep(
 		parser.Bind(&addStrArg, '"'),
@@ -433,7 +434,7 @@ func funcCall() {
 			newArg...)...,
 	)...)
 	argCall := parser.Prep(
-		parser.Bind(&writeArg, chars.Letters...),
+		parser.Bind(&writeArg, middleWord...),
 		parser.Bind(&wantCallArg, ','),
 		parser.Bind(&endCall, lineEnd...),
 	)
@@ -472,7 +473,7 @@ func subjects() {
 	)
 	subjectDef := parser.Prep(append(
 		subjectAction,
-		parser.Bind(&subject, chars.Letters...),
+		parser.Bind(&subject, middleWord...),
 		parser.Bind(&subjectDone, ' '),
 	)...)
 	startInstruction.Has(
@@ -491,7 +492,7 @@ func subjects() {
 		parser.Bind(&defProcSecondArg, ','),
 		parser.Bind(&defProcSingleArg, '{'),
 		parser.Bind(&defFirstArgType, ' '),
-		parser.Bind(&writeSecond, chars.Letters...),
+		parser.Bind(&writeSecond, middleWord...),
 	)
 	secondCall.Has(
 		secondSubject...,
@@ -555,7 +556,7 @@ func funcs() {
 	)
 	defFirstArgType.Has(readyType...)
 	var readyArg = parser.Ignoring(' ').Has(
-		parser.Bind(&defArg, chars.Letters...),
+		parser.Bind(&defArg, middleWord...),
 	)
 	defProcSecondArg.Has(
 		readyArg...,
@@ -564,7 +565,7 @@ func funcs() {
 		readyArg...,
 	)
 	defArg.Has(append(
-		[]parser.Linkable[*FunctionDeclaration]{parser.Bind(&defArg, chars.Letters...)},
+		[]parser.Linkable[*FunctionDeclaration]{parser.Bind(&defArg, middleWord...)},
 		parser.Bind(&defAddArg, ','),
 		parser.Bind(&defArgReadyType, ' '),
 	)...)
@@ -577,7 +578,7 @@ func funcs() {
 	)
 	defArgType.Has(append(
 		argDone,
-		parser.Bind(&defArgType, chars.Letters...),
+		parser.Bind(&defArgType, middleWord...),
 		parser.Bind(&definedArgType, ' '),
 	)...)
 	definedArgType.Has(parser.Ignoring(' ').Has(

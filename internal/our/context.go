@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/Bruoche/book-compiler/pkg/parser"
 )
@@ -131,7 +132,7 @@ func BaseState() *state {
 
 func VarIn(vars []parser.Var, name string) (parser.Var, bool) {
 	for _, v := range vars {
-		if v.GetName() == name {
+		if v.GetName() == strings.ReplaceAll(name, "-", "_") {
 			return v, true
 		}
 	}
