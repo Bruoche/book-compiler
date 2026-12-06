@@ -1,7 +1,6 @@
 little-old-me := "Alice"
 
-c-greet name String :
-{
+c-greet name String {
     greeting := "Hello"
     #C {
         printf("%s %s!\n", #{greeting}, #{name});
@@ -13,3 +12,7 @@ c-greet name String :
 
 little-old-me = "Bob"
 - c-greet little-old-me
+
+if "this count as true apparently" {
+    - print "The if worked!"
+}

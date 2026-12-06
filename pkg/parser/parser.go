@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 
 	"github.com/Bruoche/book-compiler/pkg/chars"
@@ -302,6 +303,119 @@ func (n Node[I, O]) Links() []AutomataLink {
 	return processors
 }
 
+type KeywordNode[I, IR, O any] struct {
+	name       string
+	keyword    string
+	index      int
+	ongoing    I
+	abort      func(string, int, I) IR
+	abortLinks []Linkable[IR]
+	finialize  func(I) (O, Compilable)
+	result     O
+	afterLinks []Linkable[O]
+}
+
+var _ Processor = &KeywordNode[any, any, any]{}
+var _ Linkable[any] = &KeywordNode[any, any, any]{}
+
+func Keyword[I, IR, O any](
+	name string,
+	keyword string,
+	abort func(string, int, I) IR,
+	process func(I) (O, Compilable),
+) *KeywordNode[I, IR, O] {
+	return &KeywordNode[I, IR, O]{
+		name:       name,
+		keyword:    keyword,
+		finialize:  process,
+		index:      0,
+		abort:      abort,
+		abortLinks: []Linkable[IR]{},
+		afterLinks: []Linkable[O]{},
+	}
+}
+
+func (n KeywordNode[I, IR, O]) GetName() string {
+	return n.name
+}
+func (n KeywordNode[I, IR, O]) Keyword() string {
+	return n.keyword
+}
+func (n *KeywordNode[I, IR, O]) HasAbort(links ...Linkable[IR]) {
+	n.abortLinks = links
+}
+func (n *KeywordNode[I, IR, O]) HasAfter(links ...Linkable[O]) {
+	n.afterLinks = links
+}
+func (n *KeywordNode[I, IR, O]) Try(in any, char byte) (defined Compilable, err error) {
+	v, ok := in.(I)
+	if !ok {
+		return nil, fmt.Errorf("%s: Unexpected type %T recieved: expected %T", n.name, in, v)
+	}
+	if char != n.keyword[n.index] {
+		return nil, fmt.Errorf("%s: Unexpected char recieved: expected %s", n.name, string(n.keyword[n.index]))
+	}
+	n.index++
+	if n.index == len(n.keyword) {
+		result, compilable := n.finialize(v)
+		n.result = result
+		return compilable, nil
+	}
+	n.ongoing = v
+	return nil, nil
+}
+func (n KeywordNode[I, IR, O]) Process(in I, char byte) Compilable {
+	_, result := n.finialize(in)
+	return result
+}
+func (n KeywordNode[I, IR, O]) Get() any {
+	if n.index == len(n.keyword) {
+		return n.result
+	}
+	return n.ongoing
+}
+func (n *KeywordNode[I, IR, O]) Next(char byte) (Processor, error) {
+	if n.index >= len(n.keyword) {
+		fmt.Println("Finalized, trying after links")
+		return nextIn(char, n.name, n.afterLinks)
+	}
+	if n.keyword[n.index] == char {
+		fmt.Println("Still ok, returning self")
+		return n, nil
+	}
+	n.index = 0
+	fmt.Printf("Got unexpected '%s' instead of '%s'\n", string(char), string(n.keyword[n.index]))
+	return nextIn(char, n.name, n.abortLinks)
+}
+func (n *KeywordNode[I, IR, O]) Links() []AutomataLink {
+	links := []AutomataLink{{
+		target: n,
+		chars:  []string{string(n.keyword[n.index])},
+	}}
+	for _, link := range n.abortLinks {
+		links = append(links, AutomataLink{
+			target: link,
+			chars:  link.Handled(),
+		})
+	}
+	for _, link := range n.afterLinks {
+		links = append(links, AutomataLink{
+			target: link,
+			chars:  link.Handled(),
+		})
+	}
+	return links
+}
+func (n KeywordNode[I, IR, O]) CanHandle(char byte) bool {
+	return char == n.keyword[0]
+}
+func (n KeywordNode[I, IR, O]) Handled() []string {
+	return []string{n.keyword}
+}
+func (n KeywordNode[I, IR, O]) isEnd() bool {
+	return false
+}
+
 func nextIn[I any](char byte, source string, candidates []Linkable[I]) (Processor, error) {
 	handled := []string{}
 	for _, linkable := range candidates {
@@ -324,30 +438,30 @@ type Recursion struct {
 	target Processor
 }
 
-type CompilableState interface {
+type CompilableState[T any] interface {
 	Compilable
-	Add(Compilable)
+	Add(T)
 }
 
-type StateNode[I, IR any, O CompilableState] struct {
+type StateNode[I, IR any, OT any, O CompilableState[OT]] struct {
 	name       string
 	init       func(I, byte) (IR, O)
 	root       []Linkable[IR]
 	ongoing    *Recursion
 	latest     Processor
-	result     CompilableState
+	result     CompilableState[OT]
 	readyDone  bool
 	linksAfter []Linkable[*Recursion]
 }
 
-var _ Processor = &StateNode[any, any, CompilableState]{}
-var _ Nodable[any] = &StateNode[any, any, CompilableState]{}
+var _ Processor = &StateNode[any, any, Compilable, CompilableState[Compilable]]{}
+var _ Nodable[any] = &StateNode[any, any, Compilable, CompilableState[Compilable]]{}
 
-func MakeRecursive[I, IR any, O CompilableState](
+func MakeRecursive[I, IR any, OT any, O CompilableState[OT]](
 	name string,
 	init func(I, byte) (IR, O),
-) StateNode[I, IR, O] {
-	return StateNode[I, IR, O]{
+) StateNode[I, IR, OT, O] {
+	return StateNode[I, IR, OT, O]{
 		name:       name,
 		init:       init,
 		root:       []Linkable[IR]{},
@@ -355,10 +469,10 @@ func MakeRecursive[I, IR any, O CompilableState](
 	}
 }
 
-func (n StateNode[I, IR, O]) GetName() string {
+func (n StateNode[I, IR, OT, O]) GetName() string {
 	return n.name
 }
-func (n *StateNode[I, IR, O]) Try(in any, char byte) (defined Compilable, err error) {
+func (n *StateNode[I, IR, OT, O]) Try(in any, char byte) (defined Compilable, err error) {
 	obj := in
 	var processor Processor
 	switch v := in.(type) {
@@ -377,7 +491,7 @@ func (n *StateNode[I, IR, O]) Try(in any, char byte) (defined Compilable, err er
 			latest := v.Obj
 			ir, ok := latest.(IR)
 			if !ok {
-				return nil, fmt.Errorf("%s: Unhandled object %T recieved, expected %T", n.name, latest, ir)
+				return nil, fmt.Errorf("%s: Unhandled object %T recieved, expected %v", n.name, latest, reflect.TypeFor[IR]())
 			}
 			obj = ir
 			processor, err = nextIn(char, n.name, n.root)
@@ -394,7 +508,11 @@ func (n *StateNode[I, IR, O]) Try(in any, char byte) (defined Compilable, err er
 	}
 	if compilable != nil {
 		n.readyDone = true
-		n.result.Add(compilable)
+		compilableResult, ok := compilable.(OT)
+		if !ok {
+			return nil, fmt.Errorf("Invalid compilable object %T obtained, expected %v", compilable, reflect.TypeFor[OT]())
+		}
+		n.result.Add(compilableResult)
 	} else {
 		n.readyDone = false
 	}
@@ -405,15 +523,25 @@ func (n *StateNode[I, IR, O]) Try(in any, char byte) (defined Compilable, err er
 	n.latest = processor
 	return nil, nil
 }
-func (n StateNode[I, IR, O]) Process(in I, char byte) Compilable {
+func (n StateNode[I, IR, OT, O]) Process(in I, char byte) Compilable {
 	return nil // Just defined to specify the type of I
 }
-func (n StateNode[I, IR, O]) Get() any {
+func (n StateNode[I, IR, OT, O]) Get() any {
 	return n.ongoing
 }
-func (n *StateNode[I, IR, O]) Next(char byte) (Processor, error) {
+func (n *StateNode[I, IR, OT, O]) Next(char byte) (Processor, error) {
 	next, err := n.innerNext(char)
 	n.ongoing.target = next
+	if err != nil {
+		v, ok := n.ongoing.Obj.(OT)
+		if ok {
+			n.result.Add(v)
+			n.ongoing.Obj = n.result
+			return nextIn(char, n.name, n.linksAfter)
+		} else {
+			return next, err
+		}
+	}
 	if next == nil {
 		next, err := nextIn(char, n.name, n.linksAfter)
 		if err == nil {
@@ -423,7 +551,7 @@ func (n *StateNode[I, IR, O]) Next(char byte) (Processor, error) {
 	}
 	return n, err
 }
-func (n StateNode[I, IR, O]) innerNext(char byte) (Processor, error) {
+func (n StateNode[I, IR, OT, O]) innerNext(char byte) (Processor, error) {
 	var err error
 	next, nerr := n.latest.Next(char)
 	if nerr != nil {
@@ -431,13 +559,13 @@ func (n StateNode[I, IR, O]) innerNext(char byte) (Processor, error) {
 	}
 	return next, err
 }
-func (n *StateNode[I, IR, O]) HasInside(links ...Linkable[IR]) {
+func (n *StateNode[I, IR, OT, O]) HasInside(links ...Linkable[IR]) {
 	n.root = links
 }
-func (n *StateNode[I, IR, O]) HasAfter(links ...Linkable[*Recursion]) {
+func (n *StateNode[I, IR, OT, O]) HasAfter(links ...Linkable[*Recursion]) {
 	n.linksAfter = links
 }
-func (n *StateNode[I, IR, O]) Links() []AutomataLink {
+func (n *StateNode[I, IR, OT, O]) Links() []AutomataLink {
 	processors := []AutomataLink{}
 	for _, link := range n.root {
 		processors = append(processors, AutomataLink{

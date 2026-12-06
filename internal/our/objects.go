@@ -304,7 +304,7 @@ type FunctionDeclaration struct {
 	instructions []parser.Compilable
 }
 
-var _ parser.CompilableState = &FunctionDeclaration{}
+var _ parser.CompilableState[parser.Compilable] = &FunctionDeclaration{}
 
 func DeclareFunc(name string, args ...ArgDeclaration) *FunctionDeclaration {
 	return &FunctionDeclaration{
@@ -652,3 +652,45 @@ func (v VarVal) Signature() (string, error) {
 }
 
 type Empty struct{}
+
+type IfConditionVal struct {
+	condition parser.Val
+}
+
+var _ parser.CompilableState[parser.Val] = &IfConditionVal{}
+
+func (i *IfConditionVal) Add(val parser.Val) {
+	i.condition = val
+}
+func (i IfConditionVal) Declare(*parser.Stack) (declared []string, main []string, err error) {
+	return declared, main, fmt.Errorf("No instructions declared in block \"if\".")
+}
+
+type IfStatement struct {
+	condition    parser.Val
+	instructions []parser.Compilable
+}
+
+var _ parser.CompilableState[parser.Compilable] = &IfStatement{}
+
+func (i *IfStatement) Add(instruction parser.Compilable) {
+	i.instructions = append(i.instructions, instruction)
+}
+func (i IfStatement) Declare(s *parser.Stack) (declared []string, main []string, err error) {
+	state := append(*s, &state{})
+	signature, err := i.condition.Signature()
+	if err != nil {
+		return declared, main, err
+	}
+	main = []string{fmt.Sprintf("if (%s) {\n", signature)}
+	for _, instruction := range i.instructions {
+		declared, compiled, err := instruction.Declare(&state)
+		if err != nil {
+			return declared, main, err
+		}
+		for _, compiled := range append(declared, compiled...) {
+			main = append(main, strings.Repeat(" ", TabSize)+compiled)
+		}
+	}
+	return declared, append(main, "}\n"), nil
+}

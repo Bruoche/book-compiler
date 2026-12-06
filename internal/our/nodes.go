@@ -1,6 +1,8 @@
 package our
 
 import (
+	"fmt"
+
 	"github.com/Bruoche/book-compiler/pkg/chars"
 	"github.com/Bruoche/book-compiler/pkg/parser"
 )
@@ -8,6 +10,87 @@ import (
 var Root = parser.Make(
 	"root",
 	parser.Pass[Empty],
+)
+
+var If = parser.Keyword(
+	"if",
+	"if",
+	func(keyword string, i int, e Empty) Subject {
+		return Subject{
+			name: keyword[:i],
+		}
+	},
+	func(e Empty) (Empty, parser.Compilable) {
+		return e, nil
+	},
+)
+
+var IfAbort = parser.Make(
+	"if_prefixed_subject",
+	func(_ Empty, char byte) (Subject, parser.Compilable) {
+		return Subject{
+			name: If.Keyword() + string(char),
+		}, nil
+	},
+)
+
+type EmptyReciever struct {
+	v ValDeclaration
+	T parser.Type
+}
+
+var _ AssignationReciever = &EmptyReciever{}
+var _ parser.Val = &EmptyReciever{}
+
+func (EmptyReciever) Declare(*parser.Stack) (declared []string, assign []string, err error) {
+	return declared, assign, fmt.Errorf("Empty reciever cannot be declared on it's own, it is a raw value to be assigned.")
+}
+func (e EmptyReciever) GetVal() ValDeclaration {
+	return e.v
+}
+func (e *EmptyReciever) Assign(v ValDeclaration) {
+	e.v = v
+}
+func (e *EmptyReciever) SetType(T parser.Type) {
+	e.T = T
+}
+func (e EmptyReciever) Type() parser.Type {
+	return e.T
+}
+func (e EmptyReciever) Signature() (string, error) {
+	return e.T.Recieve(e.v)
+}
+
+var IfCondition = parser.MakeRecursive(
+	"if_condition",
+	func(e Empty, char byte) (AssignationReciever, *IfConditionVal) {
+		return &EmptyReciever{}, &IfConditionVal{}
+	},
+)
+
+var IfReady = parser.Make(
+	"if_condition_done",
+	func(r *parser.Recursion, char byte) (*IfConditionVal, parser.Compilable) {
+		condition, _ := r.Obj.(*IfConditionVal)
+		return condition, nil
+	},
+)
+
+var IfInstructions = parser.MakeRecursive(
+	"if_instructions",
+	func(c *IfConditionVal, char byte) (Empty, *IfStatement) {
+		return Empty{}, &IfStatement{
+			condition: c.condition,
+		}
+	},
+)
+
+var IfDone = parser.Make(
+	"if_done",
+	func(r *parser.Recursion, char byte) (Empty, parser.Compilable) {
+		compilable, _ := r.Obj.(*IfStatement)
+		return Empty{}, compilable
+	},
 )
 
 var ProcedureCall = parser.Make(
@@ -383,12 +466,28 @@ var DefinedVarDone = parser.Make(
 
 var instructions = parser.Prep(
 	parser.Bind(&ProcedureCall, '-'),
-	parser.Bind(&startInstruction, chars.Uncapped...),
 	parser.Bind(&Hashtag, '#'),
+	If,
+	parser.Bind(&startInstruction, chars.Uncapped...),
 )
 
 var lineEnd = []byte{'\n', ';'}
 var middleWord = append(chars.Letters, '-', '_')
+
+var subjectAction = parser.Prep(
+	parser.Bind(&startDef, ':'),
+	parser.Bind(&assignVal, '='),
+	parser.Bind(&defProcArgless, '{'),
+)
+var subjectDef = parser.Prep(append(
+	subjectAction,
+	parser.Bind(&subject, middleWord...),
+	parser.Bind(&subjectDone, ' '),
+)...)
+var assign = parser.Prep(
+	parser.Bind(&DefinedVarIntStart, chars.Nums...),
+	parser.Bind(&DefinedVarStrStart, '"'),
+)
 
 func Init() {
 	Root.Has(parser.Ignoring(' ').Has(append(
@@ -398,6 +497,7 @@ func Init() {
 	initInstructions()
 }
 func initInstructions() {
+	initIf()
 	funcCall()
 	subjects()
 	vars()
@@ -412,6 +512,33 @@ func initInstructions() {
 		parser.Bind(&comment, chars.All...),
 	)
 	C()
+}
+func initIf() {
+	If.HasAbort(
+		subjectDef...,
+	)
+	If.HasAfter(
+		parser.Bind(&IfCondition, ' '),
+		parser.Bind(&IfAbort, middleWord...),
+	)
+	IfAbort.Has(
+		subjectDef...,
+	)
+	IfCondition.HasInside(parser.Ignoring(' ', '\n').Has(
+		assign...,
+	)...)
+	IfCondition.HasAfter(
+		parser.Bind(&IfReady, '{'),
+	)
+	IfReady.Has(
+		parser.Bind(&IfInstructions, chars.All...),
+	)
+	IfInstructions.HasInside(parser.Ignoring(' ', '\n').Has(
+		instructions...,
+	)...)
+	IfInstructions.HasAfter(
+		parser.Bind(&IfDone, '}'),
+	)
 }
 func funcCall() {
 	ProcedureCall.Has(parser.Ignoring(' ').Has(
@@ -466,16 +593,6 @@ func funcCall() {
 	)
 }
 func subjects() {
-	subjectAction := parser.Prep(
-		parser.Bind(&startDef, ':'),
-		parser.Bind(&assignVal, '='),
-		parser.Bind(&defProcArgless, '{'),
-	)
-	subjectDef := parser.Prep(append(
-		subjectAction,
-		parser.Bind(&subject, middleWord...),
-		parser.Bind(&subjectDone, ' '),
-	)...)
 	startInstruction.Has(
 		subjectDef...,
 	)
@@ -507,10 +624,6 @@ func vars() {
 			parser.Bind(&startDefinedVar, '='),
 		)...,
 	)
-	assign := parser.Prep(
-		parser.Bind(&DefinedVarIntStart, chars.Nums...),
-		parser.Bind(&DefinedVarStrStart, '"'),
-	)
 	startDefinedVar.Has(
 		parser.Ignoring(' ').Has(
 			assign...,
@@ -532,9 +645,9 @@ func vals() {
 		parser.Bind(&DefinedVarReady, '"'),
 		parser.Bind(&DefinedVarStr, chars.All...),
 	)
-	DefinedVarReady.Has(
+	DefinedVarReady.Has(parser.Ignoring(' ').Has(
 		parser.Bind(&DefinedVarDone, lineEnd...),
-	)
+	)...)
 	DefinedVarDone.Has(
 		parser.Bind[Empty](nil, chars.All...),
 	)
